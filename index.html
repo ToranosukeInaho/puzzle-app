@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PUZZLE">
+<title>Anti-Gravity Puzzle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    min-height: 100vh; min-height: 100dvh;
+    background: radial-gradient(ellipse at 60% 20%, #1a0533 0%, #0a0a1a 60%, #001a2e 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: 'Nunito', system-ui, sans-serif;
+    user-select: none; overflow: hidden; position: relative; touch-action: none;
+  }
+  #stars-container { position: fixed; inset: 0; pointer-events: none; }
+  .star {
+    position: absolute; border-radius: 50%; background: white;
+    animation: twinkle linear infinite alternate;
+  }
+  @keyframes twinkle { from { opacity: 0.2; } to { opacity: 0.9; } }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)} }
+  @keyframes matched { 0%{transform:scale(1);opacity:1} 50%{transform:scale(1.3);opacity:0.7} 100%{transform:scale(0);opacity:0} }
+  @keyframes fallIn { from{transform:translateY(-30px);opacity:0} to{transform:translateY(0);opacity:1} }
+  @keyframes comboIn { 0%{transform:scale(0.5) translateY(20px);opacity:0} 60%{transform:scale(1.2) translateY(-5px);opacity:1} 100%{transform:scale(1) translateY(0);opacity:1} }
+  @keyframes comboOut { to{opacity:0;transform:scale(1.2) translateY(-20px)} }
+  @keyframes particle { 0%{opacity:1;transform:translate(0,0) scale(1)} 100%{opacity:0;transform:translate(var(--vx),var(--vy)) scale(0)} }
+
+#title { margin-bottom: 16px; text-align: center; }
+#title h1 { font-size: 24px; font-weight: 900; color: white; text-shadow: 0 0 20px #9b50e0, 0 0 40px #3a8eff; letter-spacing: 2px; }
+#title p { color: rgba(255,255,255,0.5); font-size: 11px; letter-spacing: 1px; margin-top: 2px; }
+
+#stats { display: flex; gap: 12px; margin-bottom: 12px; }
+.stat-box {
+background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15);
+border-radius: 12px; padding: 5px 14px; color: white; font-size: 13px; font-weight: 800;
+backdrop-filter: blur(10px);
+}
+
+#board-wrap { position: relative; }
+#board {
+position: relative; border-radius: 16px;
+background: rgba(10,10,30,0.7); border: 2px solid rgba(155,80,224,0.4);
+box-shadow: 0 0 60px rgba(155,80,224,0.3), inset 0 0 40px rgba(0,0,0,0.5);
+overflow: hidden;
+}
+#board.shake { animation: shake 0.4s ease; }
+.grid-line-h, .grid-line-v { position: absolute; background: rgba(255,255,255,0.04); }
+
+.orb {
+position: absolute; border-radius: 50%; cursor: grab;
+display: flex; align-items: center; justify-content: center;
+font-size: 22px; transition: transform 0.08s;
+}
+.orb.is-matched { animation: matched 0.6s ease forwards; }
+.orb.fall-in { animation: fallIn 0.3s ease; }
+.orb-shine {
+position: absolute; border-radius: 50%; background: rgba(255,255,255,0.4);
+filter: blur(2px); pointer-events: none;
+top: 12%; left: 20%; width: 35%; height: 25%; transform: rotate(-30deg);
+}
+.particle {
+position: absolute; border-radius: 50%; pointer-events: none;
+animation: particle 0.6s ease forwards;
+}
+#gravity-indicator {
+position: absolute; right: 6px; font-size: 16px; opacity: 0.5; pointer-events: none;
+}
+
+#drag-orb {
+position: fixed; border-radius: 50%; pointer-events: none; z-index: 1000;
+display: flex; align-items: center; justify-content: center; font-size: 22px;
+transform: scale(1.15); display: none;
+}
+
+#combo-display {
+position: fixed; top: 30%; left: 50%; transform: translateX(-50%);
+z-index: 100; pointer-events: none; display: none; text-align: center;
+}
+#combo-display.show { display: block; animation: comboIn 0.3s ease forwards; }
+#combo-display.hide { animation: comboOut 0.3s ease forwards; }
+#combo-display span { font-size: 60px; font-weight: 900; color: white; text-shadow: 0 0 40px #ffe033, 0 0 80px #ff8c00; }
+
+#controls { display: flex; gap: 10px; margin-top: 16px; }
+button {
+border: none; border-radius: 12px; color: white; font-weight: 800;
+font-size: 13px; padding: 9px 18px; cursor: pointer; font-family: inherit; letter-spacing: 1px;
+}
+#btn-gravity { background: linear-gradient(135deg, #9b50e0, #3a8eff); box-shadow: 0 4px 20px rgba(155,80,224,0.5); }
+#btn-reset { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); }
+
+#legend { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; justify-content: center; max-width: 400px; }
+.legend-item { display: flex; align-items: center; gap: 4px; color: rgba(255,255,255,0.55); font-size: 11px; font-weight: 700; }
+.legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+</style>
+
+</head>
+<body>
+
+<div id="stars-container"></div>
+
+<div id="title">
+  <h1>🔮 ANTI-GRAVITY PUZZLE</h1>
+  <p>DRAG ORBS TO MATCH 3+</p>
+</div>
+
+<div id="stats">
+  <div class="stat-box">COMBO: <span id="combo-count" style="color:#ffe033">0</span></div>
+  <div class="stat-box">GRAVITY: <span id="gravity-label" style="color:#3ecf5a">▼ DOWN</span></div>
+</div>
+
+<div id="board-wrap">
+  <div id="board"></div>
+</div>
+
+<div id="drag-orb"></div>
+<div id="combo-display"><span id="combo-text"></span></div>
+
+<div id="controls">
+  <button id="btn-gravity">🔄 FLIP GRAVITY</button>
+  <button id="btn-reset">🔀 NEW BOARD</button>
+</div>
+
+<div id="legend"></div>
+
+<script>
+const COLS = 6, ROWS = 5;
+const ORB_TYPES = ["fire","water","wood","light","dark","heal"];
+const ORB_COLORS = {
+  fire:  { main:"#ff4e3a", glow:"#ff8c00", shine:"#ffb347" },
+  water: { main:"#3a8eff", glow:"#00c8ff", shine:"#80d8ff" },
+  wood:  { main:"#3ecf5a", glow:"#00e676", shine:"#b9f6ca" },
+  light: { main:"#ffe033", glow:"#ffd600", shine:"#fff9c4" },
+  dark:  { main:"#9b50e0", glow:"#7c4dff", shine:"#d1a8ff" },
+  heal:  { main:"#ff80ab", glow:"#f06292", shine:"#ffd6e7" },
+};
+const ORB_ICONS = { fire:"🔥", water:"💧", wood:"🌿", light:"⚡", dark:"🌑", heal:"💗" };
+
+// Cell size responsive
+const boardEl = document.getElementById("board");
+const vw = Math.min(window.innerWidth, 420);
+const CELL = Math.floor((vw - 32) / COLS);
+const BOARD_W = CELL * COLS, BOARD_H = CELL * ROWS;
+boardEl.style.width = BOARD_W + "px";
+boardEl.style.height = BOARD_H + "px";
+
+// Stars
+const starsEl = document.getElementById("stars-container");
+for (let i = 0; i < 30; i++) {
+  const s = document.createElement("div");
+  s.className = "star";
+  const size = Math.random() * 2.5 + 0.5;
+  s.style.cssText = `width:${size}px;height:${size}px;left:${Math.random()*100}%;top:${Math.random()*100}%;opacity:${Math.random()*0.5+0.2};animation-duration:${Math.random()*3+2}s;animation-delay:${Math.random()*3}s`;
+  starsEl.appendChild(s);
+}
+
+// Legend
+const legendEl = document.getElementById("legend");
+ORB_TYPES.forEach(t => {
+  const d = document.createElement("div"); d.className = "legend-item";
+  d.innerHTML = `<div class="legend-dot" style="background:${ORB_COLORS[t].main};box-shadow:0 0 6px ${ORB_COLORS[t].glow}"></div>${t.toUpperCase()}`;
+  legendEl.appendChild(d);
+});
+
+// Grid lines
+for (let r = 1; r < ROWS; r++) {
+  const l = document.createElement("div"); l.className = "grid-line-h";
+  l.style.cssText = `left:0;right:0;top:${r*CELL}px;height:1px`; boardEl.appendChild(l);
+}
+for (let c = 1; c < COLS; c++) {
+  const l = document.createElement("div"); l.className = "grid-line-v";
+  l.style.cssText = `top:0;bottom:0;left:${c*CELL}px;width:1px`; boardEl.appendChild(l);
+}
+
+// Gravity indicator
+const gravInd = document.createElement("div"); gravInd.id = "gravity-indicator";
+boardEl.appendChild(gravInd);
+
+// State
+let board = makeBoard();
+let gravityDir = "down";
+let phase = "idle";
+let dragging = null, dragPos = null, tempBoard = null;
+let totalCombo = 0;
+let orbEls = {};
+let comboTimer = null;
+
+function rand(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+function makeBoard() { return Array.from({length:ROWS}, () => Array.from({length:COLS}, () => rand(ORB_TYPES))); }
+
+function cloneBoard(b) { return b.map(r => [...r]); }
+
+function findMatches(b) {
+  const m = Array.from({length:ROWS}, () => Array(COLS).fill(false));
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS-2; c++)
+      if (b[r][c] && b[r][c]===b[r][c+1] && b[r][c]===b[r][c+2])
+        m[r][c]=m[r][c+1]=m[r][c+2]=true;
+  for (let r = 0; r < ROWS-2; r++)
+    for (let c = 0; c < COLS; c++)
+      if (b[r][c] && b[r][c]===b[r+1][c] && b[r][c]===b[r+2][c])
+        m[r][c]=m[r+1][c]=m[r+2][c]=true;
+  return m;
+}
+
+function applyGravity(b) {
+  const nb = cloneBoard(b);
+  if (gravityDir === "down") {
+    for (let c = 0; c < COLS; c++) {
+      let orbs = [];
+      for (let r = 0; r < ROWS; r++) if (nb[r][c]) orbs.push(nb[r][c]);
+      for (let r = 0; r < ROWS; r++) nb[r][c] = null;
+      orbs.forEach((o,i) => { nb[ROWS-orbs.length+i][c]=o; });
+    }
+  } else {
+    for (let c = 0; c < COLS; c++) {
+      let orbs = [];
+      for (let r = ROWS-1; r >= 0; r--) if (nb[r][c]) orbs.push(nb[r][c]);
+      for (let r = 0; r < ROWS; r++) nb[r][c] = null;
+      orbs.forEach((o,i) => { nb[i][c]=o; });
+    }
+  }
+  return nb;
+}
+
+function fillNulls(b) { return b.map(row => row.map(c => c || rand(ORB_TYPES))); }
+
+function countCombos(matched) {
+  let n = 0;
+  for (let r = 0; r < ROWS; r++)
+    for (let c = 0; c < COLS; c++)
+      if (matched[r][c]) n++;
+  return Math.ceil(n / 3);
+}
+
+// Render
+function renderBoard(b, matchedCells, falling) {
+  // Remove old orbs
+  Object.values(orbEls).forEach(el => { if (el.parentNode === boardEl) boardEl.removeChild(el); });
+  orbEls = {};
+  const db = b;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const type = db[r][c];
+      if (!type) continue;
+      const col = ORB_COLORS[type];
+      const el = document.createElement("div");
+      el.className = "orb";
+      if (matchedCells && matchedCells[r][c]) el.classList.add("is-matched");
+      else if (falling) el.classList.add("fall-in");
+      el.style.cssText = `
+        left:${c*CELL+3}px; top:${r*CELL+3}px;
+        width:${CELL-6}px; height:${CELL-6}px;
+        background: radial-gradient(circle at 35% 30%, ${col.shine}, ${col.main} 50%, ${col.glow} 100%);
+        box-shadow: 0 0 10px ${col.glow}, 0 3px 6px rgba(0,0,0,0.4), inset 0 2px 4px rgba(255,255,255,0.3);
+      `;
+      el.textContent = ORB_ICONS[type];
+      const shine = document.createElement("div"); shine.className = "orb-shine";
+      el.appendChild(shine);
+      el.addEventListener("mousedown", e => startDrag(e, r, c, false));
+      el.addEventListener("touchstart", e => startDrag(e, r, c, true), {passive:false});
+      boardEl.appendChild(el);
+      orbEls[`${r},${c}`] = el;
+    }
+  }
+  // Gravity indicator
+  gravInd.style.cssText = gravityDir==="down"
+    ? `right:6px; bottom:4px; top:auto; color:#3ecf5a;`
+    : `right:6px; top:4px; bottom:auto; color:#ff80ab;`;
+  gravInd.textContent = gravityDir==="down" ? "▼▼" : "▲▲";
+}
+
+function spawnParticles(matched, b) {
+  document.querySelectorAll(".particle").forEach(p => p.remove());
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      if (!matched[r][c]) continue;
+      const col = ORB_COLORS[b[r][c]];
+      for (let i = 0; i < 5; i++) {
+        const p = document.createElement("div"); p.className = "particle";
+        const vx = (Math.random()-0.5)*80, vy = (Math.random()-0.5)*80;
+        p.style.cssText = `
+          left:${c*CELL+CELL/2-4}px; top:${r*CELL+CELL/2-4}px;
+          width:7px; height:7px;
+          background:${col.glow}; box-shadow:0 0 8px ${col.glow};
+          --vx:${vx}px; --vy:${vy}px;
+        `;
+        boardEl.appendChild(p);
+        setTimeout(() => p.remove(), 650);
+      }
+    }
+  }
+}
+
+function showCombo(n) {
+  const el = document.getElementById("combo-display");
+  const txt = document.getElementById("combo-text");
+  txt.textContent = `${n} COMBO!`;
+  el.className = "show";
+  if (comboTimer) clearTimeout(comboTimer);
+  comboTimer = setTimeout(() => {
+    el.className = "hide";
+    setTimeout(() => el.className = "", 300);
+  }, 800);
+}
+
+function shakeBoard() {
+  boardEl.classList.remove("shake");
+  void boardEl.offsetWidth;
+  boardEl.classList.add("shake");
+  setTimeout(() => boardEl.classList.remove("shake"), 400);
+}
+
+function updateStats() {
+  document.getElementById("combo-count").textContent = totalCombo;
+  const gl = document.getElementById("gravity-label");
+  gl.textContent = gravityDir==="down" ? "▼ DOWN" : "▲ UP";
+  gl.style.color = gravityDir==="down" ? "#3ecf5a" : "#ff80ab";
+}
+
+// Match cascade
+function runMatchCascade() {
+  if (phase !== "matching") return;
+  const matched = findMatches(board);
+  const hasMatch = matched.some(row => row.some(Boolean));
+  if (!hasMatch) { phase = "idle"; return; }
+
+  spawnParticles(matched, board);
+  const c = countCombos(matched);
+  totalCombo += c;
+  updateStats();
+  showCombo(c);
+  shakeBoard();
+  renderBoard(board, matched, false);
+
+  setTimeout(() => {
+    const nb = cloneBoard(board);
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c < COLS; c++)
+        if (matched[r][c]) nb[r][c] = null;
+    board = applyGravity(nb);
+    phase = "falling";
+    renderBoard(board, null, true);
+    setTimeout(() => {
+      board = fillNulls(board);
+      renderBoard(board, null, true);
+      phase = "matching";
+      setTimeout(runMatchCascade, 250);
+    }, 300);
+  }, 600);
+}
+
+// Drag
+const dragOrbEl = document.getElementById("drag-orb");
+
+function getCell(clientX, clientY) {
+  const rect = boardEl.getBoundingClientRect();
+  const x = clientX - rect.left, y = clientY - rect.top;
+  const c = Math.floor(x / CELL), r = Math.floor(y / CELL);
+  if (c>=0 && c<COLS && r>=0 && r<ROWS) return {r,c};
+  return null;
+}
+
+function startDrag(e, r, c, isTouch) {
+  if (phase !== "idle") return;
+  e.preventDefault();
+  const clientX = isTouch ? e.touches[0].clientX : e.clientX;
+  const clientY = isTouch ? e.touches[0].clientY : e.clientY;
+  const type = board[r][c];
+  dragging = {r, c, type};
+  dragPos = {x:clientX, y:clientY};
+  tempBoard = cloneBoard(board);
+  tempBoard[r][c] = null;
+
+  // Style drag orb
+  const col = ORB_COLORS[type];
+  dragOrbEl.style.cssText = `
+    width:${CELL-6}px; height:${CELL-6}px;
+    left:${clientX-(CELL-6)/2}px; top:${clientY-(CELL-6)/2}px;
+    background: radial-gradient(circle at 35% 30%, ${col.shine}, ${col.main} 50%, ${col.glow} 100%);
+    box-shadow: 0 0 20px ${col.glow}, 0 6px 12px rgba(0,0,0,0.5), inset 0 2px 4px rgba(255,255,255,0.4);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; border-radius: 50%; transform: scale(1.15);
+    position: fixed; pointer-events: none; z-index: 1000;
+  `;
+  dragOrbEl.textContent = ORB_ICONS[type];
+
+  // Fade source orb
+  const srcEl = orbEls[`${r},${c}`];
+  if (srcEl) srcEl.style.opacity = "0.2";
+}
+
+function moveDrag(clientX, clientY) {
+  if (!dragging) return;
+  dragOrbEl.style.left = `${clientX-(CELL-6)/2}px`;
+  dragOrbEl.style.top = `${clientY-(CELL-6)/2}px`;
+
+  const cell = getCell(clientX, clientY);
+  if (cell && (cell.r !== dragging.r || cell.c !== dragging.c)) {
+    const prev = tempBoard[cell.r][cell.c];
+    tempBoard[cell.r][cell.c] = dragging.type;
+    tempBoard[dragging.r][dragging.c] = prev;
+    dragging.r = cell.r; dragging.c = cell.c;
+    renderBoard(tempBoard, null, false);
+    const srcEl = orbEls[`${cell.r},${cell.c}`];
+    if (srcEl) srcEl.style.opacity = "0.2";
+  }
+}
+
+function endDrag() {
+  if (!dragging) return;
+  const nb = cloneBoard(tempBoard);
+  if (!nb[dragging.r][dragging.c]) nb[dragging.r][dragging.c] = dragging.type;
+  board = nb;
+  dragging = null; dragPos = null; tempBoard = null;
+  dragOrbEl.style.display = "none";
+  dragOrbEl.textContent = "";
+  totalCombo = 0;
+  updateStats();
+  phase = "matching";
+  renderBoard(board, null, false);
+  setTimeout(runMatchCascade, 100);
+}
+
+document.addEventListener("mousemove", e => moveDrag(e.clientX, e.clientY));
+document.addEventListener("mouseup", endDrag);
+document.addEventListener("touchmove", e => { e.preventDefault(); moveDrag(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
+document.addEventListener("touchend", endDrag);
+
+document.getElementById("btn-gravity").addEventListener("click", () => {
+  gravityDir = gravityDir==="down" ? "up" : "down";
+  shakeBoard(); updateStats(); renderBoard(board, null, false);
+});
+document.getElementById("btn-reset").addEventListener("click", () => {
+  board = makeBoard(); totalCombo = 0; phase = "idle";
+  updateStats(); renderBoard(board, null, false);
+});
+
+// Init
+renderBoard(board, null, false);
+updateStats();
+</script>
+
+</body>
+</html>
